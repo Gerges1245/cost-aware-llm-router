@@ -229,10 +229,10 @@ def main():
     # --- Tables ---
     # Table 0: Authors
     authors = [
-        "Mohamed Bahaa\nFaculty of Computer Science\nMSA University\nGiza, Egypt\nID: 247319\n[email@msa.edu.eg]",
+        "Mohamed Bahaa\nFaculty of Computer Science\nMSA University\nGiza, Egypt\nID: 247319\nmohamed.bahaa5@msa.edu.eg",
         "Gerges William\nFaculty of Computer Science\nMSA University\nGiza, Egypt\nID: 248271\ngerges.william@msa.edu.eg",
-        "Nourhan Diaa\nFaculty of Computer Science\nMSA University\nGiza, Egypt\nID: 243667\n[email@msa.edu.eg]",
-        "Mariam Hassan\nFaculty of Computer Science\nMSA University\nGiza, Egypt\nID: 246557\n[email@msa.edu.eg]",
+        "Nourhan Diaa\nFaculty of Computer Science\nMSA University\nGiza, Egypt\nID: 243667\nnourhan.diaa@msa.edu.eg",
+        "Mariam Hassan\nFaculty of Computer Science\nMSA University\nGiza, Egypt\nID: 246557\nMariam.hassan5@msa.edu.eg",
     ]
     for ci, txt in enumerate(authors):
         set_cell_text(doc.tables[0].rows[0].cells[ci], txt)
