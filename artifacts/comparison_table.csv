@@ -1,0 +1,6 @@
+Approach,Accuracy (%),Avg Cost ($/1K),Total Test Cost ($),Cost Savings (%),Routing Latency (ms)
+Always-Large (GPT-4),77.33,3.2442,17.7557,0.0,0.0
+Uniform-Random,51.6,0.8196,4.4856,74.74,0.01
+Zero-Router (Constant),77.33,3.2442,17.7557,0.0,0.01
+Proposed-KNN (lam=10),75.94,1.1468,6.2767,64.65,50.81
+Proposed-MLP (lam=10),76.66,1.1134,6.0938,65.68,50.81
