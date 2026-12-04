@@ -158,7 +158,8 @@ def main():
             "The prototype is implemented in Python 3.11 using pandas 3.1, scikit-learn 1.9, sentence-transformers "
             "6.3, PyTorch 2.15, FastAPI 0.165, Uvicorn 0.55, and boto3 1.44, packaged with a Dockerfile for "
             "reproducible deployment. Modules include src/prepare_data.py, src/train_and_eval.py, src/s3_utils.py, "
-            "and src/api.py. [TODO_AFTER_AWS_RUN: Add GitHub repository URL and EC2 deployment command log.]"
+            "and src/api.py. Source code and reproduction instructions are hosted on GitHub: "
+            "https://github.com/Gerges1245/cost-aware-llm-router"
         ),
         49: (
             "Experiments were executed on AWS EC2 (t3.medium, 2 vCPU, 4 GB RAM, Ubuntu 22.04 LTS, us-east-1, "
@@ -300,6 +301,7 @@ def main():
             set_cell_text(doc.tables[6].rows[ri].cells[ci], val)
 
     # Appendix checkboxes & evidence screenshots
+    set_para_text(doc.paragraphs[77], "☑\tLink to code repository with README: https://github.com/Gerges1245/cost-aware-llm-router")
     set_para_text(doc.paragraphs[78], "☑\tCloud storage path of the raw and preprocessed dataset: s3://cs489-llm-router/data/")
     set_para_text(doc.paragraphs[79], "☑\tScreenshots of the cloud console showing the services in Table II running (see Figs. A1–A4 below).")
     set_para_text(doc.paragraphs[80], "☑\tExecution logs and live FastAPI demo output showing cloud execution on EC2 (3.83.146.19:8000).")
