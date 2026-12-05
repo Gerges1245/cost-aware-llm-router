@@ -1,5 +1,6 @@
 """FastAPI Cloud Inference Routing Service & Live Demo UI."""
 
+import json
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -86,6 +87,17 @@ def list_models():
     if not bundle:
         raise HTTPException(status_code=503, detail="Router not loaded")
     return {"models": bundle["model_stats"]}
+
+
+@app.get("/metrics")
+def get_metrics():
+    metrics_path = ARTIFACTS_DIR / "metrics_summary.json"
+    if not metrics_path.exists() and S3_BUCKET:
+        download_file_from_s3(S3_BUCKET, f"{S3_ARTIFACTS_PREFIX}/metrics_summary.json", metrics_path)
+    if not metrics_path.exists():
+        raise HTTPException(status_code=404, detail="metrics_summary.json not found")
+    with open(metrics_path, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 
 @app.post("/route")
@@ -185,7 +197,41 @@ DEMO_HTML = """<!DOCTYPE html>
       <tbody id="candBody"></tbody>
     </table>
   </div>
+  <div class="card" id="evalCard">
+    <h2 style="font-size:1.15rem;margin-top:0;">Evaluation Results (Train / Validation / Test &amp; Baselines)</h2>
+    <p id="aiqText" style="color:#475569;font-size:0.9rem;margin:4px 0 10px;"></p>
+    <h3 style="font-size:0.98rem;margin:12px 0 4px;">Train / Validation / Test Split Accuracy &amp; Cost</h3>
+    <table>
+      <thead><tr><th>Split</th><th>Queries</th><th>Always-Large Acc</th><th>Random Acc</th><th>Proposed-MLP Acc</th><th>Cost Savings</th></tr></thead>
+      <tbody id="splitBody"></tbody>
+    </table>
+    <h3 style="font-size:0.98rem;margin:16px 0 4px;">Test Set Baseline Comparison</h3>
+    <table>
+      <thead><tr><th>Approach</th><th>Accuracy</th><th>Avg Cost ($/1K)</th><th>Cost Savings</th><th>Latency</th></tr></thead>
+      <tbody id="compBody"></tbody>
+    </table>
+  </div>
   <script>
+    async function loadMetrics() {
+      try {
+        const res = await fetch('/metrics');
+        if (!res.ok) return;
+        const m = await res.json();
+        document.getElementById('aiqText').innerText =
+          `Operating λ=${m.operating_lambda} | MLP Train Time=${m.mlp_train_time_sec}s | AIQ: Proposed-MLP=${m.aiq_scores['Proposed-MLP']} vs Zero-Router=${m.aiq_scores['Zero-Router']} (Oracle=${m.aiq_scores['Oracle']})`;
+        if (m.split_comparison) {
+          document.getElementById('splitBody').innerHTML = m.split_comparison.map(s =>
+            `<tr><td>${s.Split}</td><td>${s.Queries}</td><td>${s['Always-Large Acc (%)']}%</td><td>${s['Random Acc (%)']}%</td><td><strong>${s['Proposed-MLP Acc (%)']}%</strong></td><td>${s['Cost Savings (%)']}%</td></tr>`
+          ).join('');
+        }
+        if (m.comparison) {
+          document.getElementById('compBody').innerHTML = m.comparison.map(c =>
+            `<tr><td>${c.Approach}</td><td><strong>${c['Accuracy (%)']}%</strong></td><td>$${c['Avg Cost ($/1K)']}</td><td>${c['Cost Savings (%)']}%</td><td>${c['Routing Latency (ms)']} ms</td></tr>`
+          ).join('');
+        }
+      } catch (e) {}
+    }
+    loadMetrics();
     async function routeQuery() {
       const prompt = document.getElementById('prompt').value.trim();
       if (!prompt) return;

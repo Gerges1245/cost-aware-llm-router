@@ -1,7 +1,7 @@
 {
   "operating_lambda": 10.0,
-  "mlp_train_time_sec": 44.61,
-  "routing_latency_ms": 50.81,
+  "mlp_train_time_sec": 46.8,
+  "routing_latency_ms": 88.04,
   "aiq_scores": {
     "Zero-Router": 0.6924,
     "Proposed-MLP": 0.7435,
@@ -40,7 +40,7 @@
       "Avg Cost ($/1K)": 1.1468,
       "Total Test Cost ($)": 6.2767,
       "Cost Savings (%)": 64.65,
-      "Routing Latency (ms)": 50.81
+      "Routing Latency (ms)": 88.04
     },
     {
       "Approach": "Proposed-MLP (lam=10)",
@@ -48,7 +48,39 @@
       "Avg Cost ($/1K)": 1.1134,
       "Total Test Cost ($)": 6.0938,
       "Cost Savings (%)": 65.68,
-      "Routing Latency (ms)": 50.81
+      "Routing Latency (ms)": 88.04
+    }
+  ],
+  "split_comparison": [
+    {
+      "Split": "Train (70%)",
+      "Queries": 25536,
+      "Always-Large Acc (%)": 78.35,
+      "Random Acc (%)": 52.24,
+      "Proposed-MLP Acc (%)": 78.06,
+      "Always-Large Cost ($/1K)": 3.2962,
+      "Proposed-MLP Cost ($/1K)": 1.1143,
+      "Cost Savings (%)": 66.19
+    },
+    {
+      "Split": "Validation (15%)",
+      "Queries": 5472,
+      "Always-Large Acc (%)": 78.01,
+      "Random Acc (%)": 51.44,
+      "Proposed-MLP Acc (%)": 77.01,
+      "Always-Large Cost ($/1K)": 3.3221,
+      "Proposed-MLP Cost ($/1K)": 1.1236,
+      "Cost Savings (%)": 66.18
+    },
+    {
+      "Split": "Test (15%)",
+      "Queries": 5473,
+      "Always-Large Acc (%)": 77.33,
+      "Random Acc (%)": 51.43,
+      "Proposed-MLP Acc (%)": 76.66,
+      "Always-Large Cost ($/1K)": 3.2442,
+      "Proposed-MLP Cost ($/1K)": 1.1134,
+      "Cost Savings (%)": 65.68
     }
   ],
   "curves": {

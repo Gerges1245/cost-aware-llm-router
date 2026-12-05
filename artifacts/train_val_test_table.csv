@@ -1,0 +1,4 @@
+Split,Queries,Always-Large Acc (%),Random Acc (%),Proposed-MLP Acc (%),Always-Large Cost ($/1K),Proposed-MLP Cost ($/1K),Cost Savings (%)
+Train (70%),25536,78.35,52.24,78.06,3.2962,1.1143,66.19
+Validation (15%),5472,78.01,51.44,77.01,3.3221,1.1236,66.18
+Test (15%),5473,77.33,51.43,76.66,3.2442,1.1134,65.68

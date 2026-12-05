@@ -443,6 +443,36 @@ def main():
     comp_df.to_csv(ARTIFACTS_DIR / "comparison_table.csv", index=False)
     print("\n=== Test Set Comparison ===")
     print(comp_df.to_string(index=False))
+
+    # Train / Validation / Test split comparison at best_lam
+    mlp_train_q, mlp_train_c = mlp_qual.predict(X_train), mlp_cost.predict(X_train) / 1000.0
+    split_rows = []
+    for s_name, s_emb, s_q, s_c, s_pq, s_pc in [
+        ("Train (70%)", X_train, y_train_q, y_train_c, mlp_train_q, mlp_train_c),
+        ("Validation (15%)", X_val, y_val_q, y_val_c, mlp_val_q, mlp_val_c),
+        ("Test (15%)", X_test, y_test_q, y_test_c, mlp_test_q, mlp_test_c),
+    ]:
+        l_acc, l_cost, _ = evaluate_choices(np.full(len(s_q), large_idx, dtype=int), s_q, s_c)
+        r_acc, r_cost, _ = evaluate_choices(rng.integers(0, len(model_names), size=len(s_q)), s_q, s_c)
+        m_ch = route_from_predictions(s_pq, s_pc, best_lam)
+        m_acc, m_cost, _ = evaluate_choices(m_ch, s_q, s_c)
+        m_sav = (1.0 - m_cost / l_cost) * 100.0 if l_cost > 0 else 0.0
+        split_rows.append(
+            {
+                "Split": s_name,
+                "Queries": int(len(s_q)),
+                "Always-Large Acc (%)": round(l_acc * 100.0, 2),
+                "Random Acc (%)": round(r_acc * 100.0, 2),
+                "Proposed-MLP Acc (%)": round(m_acc * 100.0, 2),
+                "Always-Large Cost ($/1K)": round(l_cost * 1000.0, 4),
+                "Proposed-MLP Cost ($/1K)": round(m_cost * 1000.0, 4),
+                "Cost Savings (%)": round(m_sav, 2),
+            }
+        )
+    split_df = pd.DataFrame(split_rows)
+    split_df.to_csv(ARTIFACTS_DIR / "train_val_test_table.csv", index=False)
+    print("\n=== Train / Validation / Test Comparison (lam=%g) ===" % best_lam)
+    print(split_df.to_string(index=False))
     print("\nAIQ (Normalized Cost-Accuracy Area):", aiq_scores)
 
     # Save trained router bundle for FastAPI serving
@@ -471,6 +501,7 @@ def main():
         "routing_latency_ms": round(routing_latency_ms, 2),
         "aiq_scores": aiq_scores,
         "comparison": summary_rows,
+        "split_comparison": split_rows,
         "curves": curves,
     }
     with open(ARTIFACTS_DIR / "metrics_summary.json", "w", encoding="utf-8") as f:
