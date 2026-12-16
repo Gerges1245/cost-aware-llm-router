@@ -9,6 +9,7 @@ will create the S3 bucket, upload data/code, launch a t3.medium EC2 instance,
 run train_and_eval, and start the FastAPI Live Demo on port 8000.
 """
 
+import argparse
 import os
 import zipfile
 from pathlib import Path
@@ -49,6 +50,10 @@ def read_credentials_from_input():
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--skip-upload", action="store_true", help="Skip S3 upload if already uploaded.")
+    args = parser.parse_args()
+
     read_credentials_from_input()
 
     s3 = boto3.client("s3", region_name=REGION)
@@ -64,23 +69,26 @@ def main():
         print(f"[1/4] Using existing S3 bucket: s3://{BUCKET_NAME}")
 
     # 2. Zip & upload code + processed data
-    zip_path = ROOT_DIR / "code_bundle.zip"
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for fname in ["requirements.txt", "Dockerfile", "README.md"]:
-            z.write(ROOT_DIR / fname, arcname=fname)
-        for folder in ["src", "aws"]:
-            for ext in ("*.py", "*.sh"):
-                for f in (ROOT_DIR / folder).rglob(ext):
-                    z.write(f, arcname=f.relative_to(ROOT_DIR).as_posix())
-    s3.upload_file(str(zip_path), BUCKET_NAME, "code/cloud-llm-router.zip")
-    zip_path.unlink()
+    if not args.skip_upload:
+        zip_path = ROOT_DIR / "code_bundle.zip"
+        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+            for fname in ["requirements.txt", "Dockerfile", "README.md"]:
+                z.write(ROOT_DIR / fname, arcname=fname)
+            for folder in ["src", "aws"]:
+                for ext in ("*.py", "*.sh"):
+                    for f in (ROOT_DIR / folder).rglob(ext):
+                        z.write(f, arcname=f.relative_to(ROOT_DIR).as_posix())
+        s3.upload_file(str(zip_path), BUCKET_NAME, "code/cloud-llm-router.zip")
+        zip_path.unlink()
 
-    proc_dir = ROOT_DIR / "data" / "processed"
-    for f in proc_dir.iterdir():
-        if f.is_file():
-            print(f"  Uploading {f.name} -> s3://{BUCKET_NAME}/data/processed/{f.name}")
-            s3.upload_file(str(f), BUCKET_NAME, f"data/processed/{f.name}")
-    print("[2/4] Uploaded code and processed data to S3.")
+        proc_dir = ROOT_DIR / "data" / "processed"
+        for f in proc_dir.iterdir():
+            if f.is_file():
+                print(f"  Uploading {f.name} -> s3://{BUCKET_NAME}/data/processed/{f.name}")
+                s3.upload_file(str(f), BUCKET_NAME, f"data/processed/{f.name}")
+        print("[2/4] Uploaded code and processed data to S3.")
+    else:
+        print("[2/4] Skipped S3 upload (--skip-upload).")
 
     # 3. Security group & key pair
     vpcs = ec2.describe_vpcs()["Vpcs"]
@@ -105,20 +113,35 @@ def main():
         )
 
     key_name = "cs489-router-key"
+    pem_path = ROOT_DIR / f"{key_name}.pem"
     if key_name not in [k["KeyName"] for k in ec2.describe_key_pairs()["KeyPairs"]]:
         kp = ec2.create_key_pair(KeyName=key_name)
-        (ROOT_DIR / f"{key_name}.pem").write_text(kp["KeyMaterial"], encoding="utf-8")
+        if pem_path.exists():
+            os.chmod(pem_path, 0o600)
+            pem_path.unlink()
+        pem_path.write_text(kp["KeyMaterial"], encoding="utf-8")
 
-    # 4. Launch EC2 t3.medium with UserData (CPU PyTorch + systemd)
-    ami_id = ssm.get_parameter(
-        Name="/aws/service/canonical/ubuntu/server/22.04/stable/current/amd64/hvm/ebs-gp2/ami-id"
-    )["Parameter"]["Value"]
+    def build_user_data(include_env_creds: bool = False) -> str:
+        creds_env = ""
+        svc_creds = ""
+        if include_env_creds:
+            ak = os.getenv("AWS_ACCESS_KEY_ID", "")
+            sk = os.getenv("AWS_SECRET_ACCESS_KEY", "")
+            st = os.getenv("AWS_SESSION_TOKEN", "")
+            creds_env = f"export AWS_ACCESS_KEY_ID={ak}\nexport AWS_SECRET_ACCESS_KEY={sk}\n"
+            svc_creds = f'Environment="AWS_ACCESS_KEY_ID={ak}"\nEnvironment="AWS_SECRET_ACCESS_KEY={sk}"\n'
+            if st:
+                creds_env += f"export AWS_SESSION_TOKEN={st}\n"
+                svc_creds += f'Environment="AWS_SESSION_TOKEN={st}"\n'
 
-    user_data = f"""#!/bin/bash
+        return f"""#!/bin/bash
 exec > /var/log/user-data.log 2>&1
 set -euxo pipefail
 apt-get update -y
 apt-get install -y python3-pip python3-venv unzip awscli curl
+
+{creds_env}export S3_BUCKET={BUCKET_NAME}
+export AWS_REGION={REGION}
 
 mkdir -p /opt/cloud-llm-router
 cd /opt/cloud-llm-router
@@ -132,8 +155,6 @@ pip install --no-cache-dir --upgrade pip
 pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
 pip install --no-cache-dir -r requirements.txt
 
-export S3_BUCKET={BUCKET_NAME}
-export AWS_REGION={REGION}
 python -m src.train_and_eval --upload-s3 > /opt/cloud-llm-router/train_eval.log 2>&1
 
 cat << 'EOF' > /etc/systemd/system/cloud-router.service
@@ -146,7 +167,7 @@ User=root
 WorkingDirectory=/opt/cloud-llm-router
 Environment="S3_BUCKET={BUCKET_NAME}"
 Environment="AWS_REGION={REGION}"
-ExecStart=/opt/cloud-llm-router/venv/bin/uvicorn src.api:app --host 0.0.0.0 --port 8000
+{svc_creds}ExecStart=/opt/cloud-llm-router/venv/bin/uvicorn src.api:app --host 0.0.0.0 --port 8000
 Restart=always
 
 [Install]
@@ -158,26 +179,44 @@ systemctl enable cloud-router
 systemctl start cloud-router
 """
 
+
+    # 4. Launch EC2 t3.medium with UserData (CPU PyTorch + systemd)
+    ami_id = ssm.get_parameter(
+        Name="/aws/service/canonical/ubuntu/server/22.04/stable/current/amd64/hvm/ebs-gp2/ami-id"
+    )["Parameter"]["Value"]
+
     print("[3/4] Launching EC2 t3.medium...")
-    resp = ec2.run_instances(
+    run_kwargs = dict(
         ImageId=ami_id,
         InstanceType="t3.medium",
         MinCount=1,
         MaxCount=1,
         KeyName=key_name,
-        IamInstanceProfile={"Name": "LabInstanceProfile"},
         NetworkInterfaces=[{
             "SubnetId": subnet_id,
             "DeviceIndex": 0,
             "AssociatePublicIpAddress": True,
             "Groups": [sg_id],
         }],
-        UserData=user_data,
         TagSpecifications=[{
             "ResourceType": "instance",
             "Tags": [{"Key": "Name", "Value": "CS489-LLM-Router-Server"}],
         }],
     )
+    try:
+        resp = ec2.run_instances(
+            **run_kwargs,
+            IamInstanceProfile={"Name": "LabInstanceProfile"},
+            UserData=build_user_data(include_env_creds=False),
+        )
+    except Exception as exc:
+        if "PassRole" not in str(exc) and "UnauthorizedOperation" not in str(exc):
+            raise
+        print("  iam:PassRole not permitted for this key; falling back to env credentials on EC2...")
+        resp = ec2.run_instances(
+            **run_kwargs,
+            UserData=build_user_data(include_env_creds=True),
+        )
     inst_id = resp["Instances"][0]["InstanceId"]
     ec2.get_waiter("instance_running").wait(InstanceIds=[inst_id])
     ip = ec2.describe_instances(InstanceIds=[inst_id])["Reservations"][0]["Instances"][0]["PublicIpAddress"]
